@@ -1,11 +1,7 @@
-import { motion } from "framer-motion";
 import { 
   AlertCircle, 
-  CheckCircle2, 
-  ChevronRight, 
   Info, 
   Leaf, 
-  AlertTriangle,
   Droplets,
   Zap,
   Wheat,
@@ -23,33 +19,46 @@ import {
 } from "@/components/ui/accordion";
 import { PieChart, Pie, Cell, ResponsiveContainer } from 'recharts';
 import { cn } from "@/lib/utils";
+import type { FoodAnalysisData } from "@/pages/home";
 
-interface FodmapData {
-  name: string;
-  value: number;
-  level: "Low" | "Medium" | "High";
-  color: string;
-  icon: any;
+interface AnalysisResultsProps {
+  data: FoodAnalysisData;
 }
 
-const FODMAP_BREAKDOWN: FodmapData[] = [
-  { name: "Fructose", value: 15, level: "Low", color: "hsl(155 45% 45%)", icon: Candy },
-  { name: "Fructans", value: 85, level: "High", color: "hsl(0 84% 60%)", icon: Wheat },
-  { name: "GOS", value: 5, level: "Low", color: "hsl(155 45% 45%)", icon: Leaf },
-  { name: "Lactose", value: 45, level: "Medium", color: "hsl(45 80% 60%)", icon: Milk },
-  { name: "Sorbitol", value: 65, level: "High", color: "hsl(0 84% 60%)", icon: Droplets },
-];
+const FODMAP_ICONS: Record<string, any> = {
+  fructose: Candy,
+  fructans: Wheat,
+  gos: Leaf,
+  lactose: Milk,
+  sorbitol: Droplets,
+};
 
-const IDENTIFIED_INGREDIENTS = [
-  { name: "Garlic", risk: "High", reason: "Rich in Fructans", icon: "🧄" },
-  { name: "Mushrooms", risk: "High", reason: "Contains Mannitol", icon: "🍄" },
-  { name: "Wheat Pasta", risk: "Medium", reason: "Contains Fructans", icon: "🍝" },
-  { name: "Cream Sauce", risk: "Medium", reason: "Contains Lactose", icon: "🥛" },
-  { name: "Parsley", risk: "Low", reason: "Safe to eat", icon: "🌿" },
-];
+export function AnalysisResults({ data }: AnalysisResultsProps) {
+  const getFodmapLevel = (value: number): "Low" | "Medium" | "High" => {
+    if (value < 30) return "Low";
+    if (value < 60) return "Medium";
+    return "High";
+  };
 
-export function AnalysisResults() {
-  const discomfortChance = 88;
+  const fodmapArray = [
+    { name: "Fructose", key: "fructose", value: data.fodmapBreakdown.fructose },
+    { name: "Fructans", key: "fructans", value: data.fodmapBreakdown.fructans },
+    { name: "GOS", key: "gos", value: data.fodmapBreakdown.gos },
+    { name: "Lactose", key: "lactose", value: data.fodmapBreakdown.lactose },
+    { name: "Sorbitol", key: "sorbitol", value: data.fodmapBreakdown.sorbitol },
+  ];
+
+  const getRiskColor = (probability: number) => {
+    if (probability < 30) return "text-primary";
+    if (probability < 60) return "text-yellow-600";
+    return "text-destructive";
+  };
+
+  const getRiskLabel = (probability: number) => {
+    if (probability < 30) return "Low Risk";
+    if (probability < 60) return "Moderate Risk";
+    return "High Risk";
+  };
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -68,7 +77,7 @@ export function AnalysisResults() {
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={[{ value: discomfortChance }, { value: 100 - discomfortChance }]}
+                    data={[{ value: data.discomfortProbability }, { value: 100 - data.discomfortProbability }]}
                     cx="50%"
                     cy="50%"
                     innerRadius={60}
@@ -78,25 +87,35 @@ export function AnalysisResults() {
                     dataKey="value"
                     stroke="none"
                   >
-                    <Cell fill="hsl(var(--destructive))" />
+                    <Cell fill={data.discomfortProbability >= 60 ? "hsl(var(--destructive))" : data.discomfortProbability >= 30 ? "hsl(45 80% 60%)" : "hsl(var(--primary))"} />
                     <Cell fill="hsl(var(--muted))" />
                   </Pie>
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-4xl font-bold font-heading text-destructive">{discomfortChance}%</span>
-                <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">High Risk</span>
+                <span className={cn("text-4xl font-bold font-heading", getRiskColor(data.discomfortProbability))}>
+                  {data.discomfortProbability}%
+                </span>
+                <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
+                  {getRiskLabel(data.discomfortProbability)}
+                </span>
               </div>
             </div>
             <div className="space-y-4 flex-1">
-              <h3 className="text-lg font-medium">This meal is likely to cause discomfort.</h3>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                Based on our analysis, this <strong>Garlic Mushroom Pasta</strong> contains several high-FODMAP ingredients. 
-                Sensitive individuals may experience bloating or gas.
-              </p>
-              <div className="flex gap-2">
-                <Badge variant="destructive" className="rounded-full px-3 py-1">High Fructans</Badge>
-                <Badge variant="destructive" className="rounded-full px-3 py-1">High Polyols</Badge>
+              <h3 className="text-lg font-medium">{data.summary}</h3>
+              <div className="flex flex-wrap gap-2">
+                {fodmapArray
+                  .filter(item => getFodmapLevel(item.value) === "High")
+                  .map(item => (
+                    <Badge key={item.key} variant="destructive" className="rounded-full px-3 py-1">
+                      High {item.name}
+                    </Badge>
+                  ))}
+                {fodmapArray.filter(item => getFodmapLevel(item.value) === "High").length === 0 && (
+                  <Badge variant="outline" className="rounded-full px-3 py-1 border-primary text-primary">
+                    Low FODMAP Meal
+                  </Badge>
+                )}
               </div>
             </div>
           </CardContent>
@@ -108,17 +127,19 @@ export function AnalysisResults() {
             <CardTitle className="text-primary">Detected Dish</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="text-3xl">🍝</div>
+            <div className="text-3xl">
+              {data.ingredients[0]?.emoji || "🍽️"}
+            </div>
             <div>
-              <h4 className="font-bold text-lg">Garlic Mushroom Pasta</h4>
-              <p className="text-sm text-muted-foreground">Creamy sauce base</p>
+              <h4 className="font-bold text-lg">{data.dishName}</h4>
+              <p className="text-sm text-muted-foreground">{data.ingredients.length} ingredients identified</p>
             </div>
             <div className="pt-4 border-t border-primary/10">
               <div className="flex justify-between text-sm mb-2">
                 <span className="text-muted-foreground">Confidence</span>
-                <span className="font-medium">98%</span>
+                <span className="font-medium">{data.confidence}%</span>
               </div>
-              <Progress value={98} className="h-1 bg-primary/20" />
+              <Progress value={data.confidence} className="h-1 bg-primary/20" />
             </div>
           </CardContent>
         </Card>
@@ -133,33 +154,38 @@ export function AnalysisResults() {
             FODMAP Breakdown
           </h3>
           <div className="space-y-4">
-            {FODMAP_BREAKDOWN.map((item) => (
-              <div key={item.name} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <item.icon className={cn("h-4 w-4", 
-                      item.level === "High" ? "text-destructive" : 
-                      item.level === "Medium" ? "text-yellow-500" : "text-primary"
-                    )} />
-                    <span className="font-medium text-sm">{item.name}</span>
+            {fodmapArray.map((item) => {
+              const Icon = FODMAP_ICONS[item.key];
+              const level = getFodmapLevel(item.value);
+              
+              return (
+                <div key={item.name} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Icon className={cn("h-4 w-4", 
+                        level === "High" ? "text-destructive" : 
+                        level === "Medium" ? "text-yellow-500" : "text-primary"
+                      )} />
+                      <span className="font-medium text-sm">{item.name}</span>
+                    </div>
+                    <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full", 
+                        level === "High" ? "bg-destructive/10 text-destructive" : 
+                        level === "Medium" ? "bg-yellow-500/10 text-yellow-600" : "bg-primary/10 text-primary"
+                    )}>
+                      {level}
+                    </span>
                   </div>
-                  <span className={cn("text-xs font-bold px-2 py-0.5 rounded-full", 
-                      item.level === "High" ? "bg-destructive/10 text-destructive" : 
-                      item.level === "Medium" ? "bg-yellow-500/10 text-yellow-600" : "bg-primary/10 text-primary"
-                  )}>
-                    {item.level}
-                  </span>
+                  <Progress 
+                    value={item.value} 
+                    className="h-2" 
+                    indicatorClassName={cn(
+                       level === "High" ? "bg-destructive" : 
+                       level === "Medium" ? "bg-yellow-500" : "bg-primary"
+                    )}
+                  />
                 </div>
-                <Progress 
-                  value={item.value} 
-                  className="h-2" 
-                  indicatorClassName={cn(
-                     item.level === "High" ? "bg-destructive" : 
-                     item.level === "Medium" ? "bg-yellow-500" : "bg-primary"
-                  )}
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -171,11 +197,11 @@ export function AnalysisResults() {
           </h3>
           <Card className="border-muted bg-card/50">
             <Accordion type="single" collapsible className="w-full">
-              {IDENTIFIED_INGREDIENTS.map((ingredient, index) => (
+              {data.ingredients.map((ingredient, index) => (
                 <AccordionItem key={ingredient.name} value={`item-${index}`} className="border-b-muted/50 px-4">
                   <AccordionTrigger className="hover:no-underline py-4">
                     <div className="flex items-center gap-3 w-full">
-                      <span className="text-xl">{ingredient.icon}</span>
+                      <span className="text-xl">{ingredient.emoji}</span>
                       <span className="font-medium">{ingredient.name}</span>
                       <div className="ml-auto mr-4">
                          {ingredient.risk === "High" && <Badge variant="outline" className="border-destructive text-destructive">High Risk</Badge>}
@@ -187,7 +213,7 @@ export function AnalysisResults() {
                   <AccordionContent className="text-muted-foreground pb-4 pl-10">
                     <div className="flex items-start gap-2 text-sm">
                       <Info className="h-4 w-4 mt-0.5 shrink-0 opacity-50" />
-                      {ingredient.reason}.
+                      {ingredient.reason}
                       {ingredient.risk === "High" && " Consider smaller portions or enzyme supplements."}
                     </div>
                   </AccordionContent>

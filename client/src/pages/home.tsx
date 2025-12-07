@@ -1,36 +1,81 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { UploadZone } from "@/components/upload-zone";
 import { AnalysisResults } from "@/components/analysis-results";
-import { Loader2, ScanLine, ArrowLeft, Info, Leaf } from "lucide-react";
+import { Loader2, ArrowLeft, Info, Leaf } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import generatedImage from '@assets/generated_images/friendly_3d_healthy_food_illustration.png';
-import { cn } from "@/lib/utils";
+
+export interface FoodAnalysisData {
+  dishName: string;
+  confidence: number;
+  ingredients: Array<{
+    name: string;
+    emoji: string;
+    risk: "Low" | "Medium" | "High";
+    reason: string;
+  }>;
+  fodmapBreakdown: {
+    fructose: number;
+    fructans: number;
+    gos: number;
+    lactose: number;
+    sorbitol: number;
+  };
+  discomfortProbability: number;
+  summary: string;
+}
 
 export default function Home() {
   const [viewState, setViewState] = useState<"idle" | "analyzing" | "results">("idle");
   const [image, setImage] = useState<string | null>(null);
+  const [analysisData, setAnalysisData] = useState<FoodAnalysisData | null>(null);
   const { toast } = useToast();
 
-  const handleImageSelected = (file: File) => {
+  const handleImageSelected = async (file: File) => {
     const imageUrl = URL.createObjectURL(file);
     setImage(imageUrl);
     setViewState("analyzing");
 
-    // Simulate analysis delay
-    setTimeout(() => {
+    try {
+      const formData = new FormData();
+      formData.append("image", file);
+
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to analyze image");
+      }
+
+      const data = await response.json();
+      setAnalysisData(data);
       setViewState("results");
+      
       toast({
         title: "Analysis Complete",
-        description: "We've successfully identified the ingredients and FODMAP content.",
+        description: `We've identified your ${data.dishName} and calculated FODMAP content.`,
       });
-    }, 3000);
+    } catch (error) {
+      console.error("Analysis error:", error);
+      toast({
+        title: "Analysis Failed",
+        description: "Sorry, we couldn't analyze your image. Please try again.",
+        variant: "destructive",
+      });
+      setViewState("idle");
+      setImage(null);
+    }
   };
 
   const reset = () => {
     setViewState("idle");
     setImage(null);
+    setAnalysisData(null);
   };
 
   return (
@@ -129,7 +174,7 @@ export default function Home() {
             </motion.div>
           )}
 
-          {viewState === "results" && (
+          {viewState === "results" && analysisData && (
             <motion.div
               key="results"
               initial={{ opacity: 0, scale: 0.95 }}
@@ -152,7 +197,7 @@ export default function Home() {
                     </div>
                  </div>
                  <div className="w-full md:w-2/3">
-                    <AnalysisResults />
+                    <AnalysisResults data={analysisData} />
                  </div>
               </div>
             </motion.div>
@@ -178,19 +223,5 @@ export default function Home() {
         }
       `}</style>
     </div>
-  );
-}
-
-function Badge({ children, className, variant = "default" }: { children: React.ReactNode, className?: string, variant?: "default" | "outline" | "destructive" }) {
-  return (
-    <span className={cn(
-      "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2",
-      variant === "default" && "border-transparent bg-primary text-primary-foreground hover:bg-primary/80",
-      variant === "destructive" && "border-transparent bg-destructive text-destructive-foreground hover:bg-destructive/80",
-      variant === "outline" && "text-foreground",
-      className
-    )}>
-      {children}
-    </span>
   );
 }
