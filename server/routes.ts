@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import multer from "multer";
-import { analyzeFoodImage } from "./lib/openai";
+import { analyzeFoodImage } from "./lib/gemini";
 
 const upload = multer({
   storage: multer.memoryStorage(),
